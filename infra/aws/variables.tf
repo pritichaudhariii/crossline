@@ -21,7 +21,7 @@ variable "operator_email" {
 variable "image" {
   description = "Container image of the service"
   type        = string
-  default     = "ghcr.io/pritichaudhariii/crossline:latest"
+  default     = "ghcr.io/pritichaudhariii/crossline-service:latest"
 }
 
 variable "instance_type" {

@@ -47,8 +47,8 @@ The full scan was too slow even for the live market. At normal speed it was 31 s
 first half hour, where the sorted version had a p99 of 0.8 ms to decide and 18 ms to save.
 
 Most of the gain comes from grouping alerts by symbol. Keeping each symbol's levels sorted in a `TreeMap`
-doubles the capacity again. What is left in the last column is the database: at the open, thousands of alerts
-fire at once and are saved in batches.
+doubles the capacity again. The gap between deciding and saving is the database: at the open, thousands
+of alerts fire at once and are saved in batches.
 
 [docs/RESULTS.md](docs/RESULTS.md) has every run, the conditions and what the numbers leave out.
 
