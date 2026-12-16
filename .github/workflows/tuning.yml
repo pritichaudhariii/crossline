@@ -1,0 +1,52 @@
+name: Tuning
+
+# Compares settings for saving and publishing fired alerts, one after the other on the same machine, over
+# the first half hour of the recorded day at 10x. The tag before-tuning is the version with one writer and
+# messages built in the database. Each repeat has its own machine; the second goes through them backwards.
+on:
+  workflow_dispatch:
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        repeat: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: bench, POSTGRES_PASSWORD: bench, POSTGRES_DB: bench }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+        with: { path: new }
+      - uses: actions/checkout@v7
+        with: { path: old, ref: before-tuning }
+      - uses: actions/cache/restore@v6
+        with: { path: day.tape, key: tape-S120925-v1, fail-on-cache-miss: true }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: for v in old new; do (cd $v && ./mvnw -B -ntp -q -DskipTests -pl bench -am package); done
+      - name: Replay with each setting
+        run: |
+          cat > settings <<'LIST'
+          old old
+          w1-b500-p1 new --writers=1 --write-batch=500 --parallel-requests=1
+          w2-b500-p20 new --writers=2 --write-batch=500 --parallel-requests=20
+          w4-b100-p20 new --writers=4 --write-batch=100 --parallel-requests=20
+          w4-b500-p20 new --writers=4 --write-batch=500 --parallel-requests=20
+          w4-b5000-p20 new --writers=4 --write-batch=5000 --parallel-requests=20
+          w8-b500-p20 new --writers=8 --write-batch=500 --parallel-requests=20
+          LIST
+          if [ ${{ matrix.repeat }} = 2 ]; then tac settings > s && mv s settings; fi
+          while read -r name version options; do
+            echo "::group::$name"
+            $version/scripts/replay.sh --tape=day.tape --matcher=sorted --speed=10 --to=10:00 $options --out=tuning-$name-${{ matrix.repeat }}.json < /dev/null
+            echo "::endgroup::"
+          done < settings
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: "tuning-${{ matrix.repeat }}", path: "tuning-*.json" }
