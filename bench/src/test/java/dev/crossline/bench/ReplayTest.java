@@ -34,7 +34,8 @@ class ReplayTest {
     }
 
     private static Replay.Settings speed(double speed, long maxSeconds) {
-        return new Replay.Settings(speed, TimeUnit.SECONDS.toNanos(maxSeconds), 1024, TimeUnit.MILLISECONDS.toNanos(200));
+        return new Replay.Settings(speed, TimeUnit.SECONDS.toNanos(maxSeconds), 1024, TimeUnit.MILLISECONDS.toNanos(200),
+                3, 500, 20, TimeUnit.MILLISECONDS.toNanos(2));
     }
 
     @Test
@@ -55,6 +56,7 @@ class ReplayTest {
                 r.next();
                 assertThat(r.getLong(1)).isEqualTo(result.toCommit.getTotalCount());
                 assertThat(r.getLong(2)).isEqualTo(result.toCommit.getTotalCount());
+                assertThat(result.toPublish.getTotalCount()).isEqualTo(result.toCommit.getTotalCount());
             }
         }
     }

@@ -39,6 +39,9 @@ crossline:
       volatility: 0.0004
   evaluator:
     queue-capacity: 65536
+    # Threads saving fired alerts, each with a database connection of its own (the pool holds 10).
+    writers: 4
+    write-batch: 500
   messaging:
     # Off: fired alerts stay in the outbox until messaging is switched on.
     enabled: ${CROSSLINE_MESSAGING:true}
@@ -48,3 +51,5 @@ crossline:
     topic-arn: ${CROSSLINE_TOPIC_ARN:arn:aws:sns:us-east-1:000000000000:crossline-alerts}
     push-queue: ${CROSSLINE_PUSH_QUEUE:crossline-push}
     history-queue: ${CROSSLINE_HISTORY_QUEUE:crossline-history}
+    # Requests to SNS at the same time, with ten alerts each.
+    parallel-requests: 20

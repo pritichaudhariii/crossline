@@ -26,8 +26,8 @@ public record CrosslineProperties(
 
     public record Simulated(@Min(1) int tradesPerSecond, double volatility) {}
 
-    public record Evaluator(@Min(1) int queueCapacity) {}
+    public record Evaluator(@Min(1) int queueCapacity, @Min(1) int writers, @Min(1) int writeBatch) {}
 
     public record Messaging(boolean enabled, @NotBlank String region, String endpoint, @NotBlank String topicArn,
-                            @NotBlank String pushQueue, @NotBlank String historyQueue) {}
+                            @NotBlank String pushQueue, @NotBlank String historyQueue, @Min(1) int parallelRequests) {}
 }

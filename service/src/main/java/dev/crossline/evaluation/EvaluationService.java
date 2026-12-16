@@ -61,7 +61,8 @@ public class EvaluationService implements TradeSink, SmartLifecycle, HealthIndic
                 .description("From receiving a trade to the fired alert being saved").register(metrics);
         Counter trades = Counter.builder("crossline.trades").description("Trades evaluated").register(metrics);
 
-        this.writer = new TransitionWriter(new TransitionStore(database), this::onSaved);
+        this.writer = new TransitionWriter(new TransitionStore(database), this::onSaved,
+                properties.evaluator().writers(), properties.evaluator().writeBatch());
         this.evaluator = new Evaluator(new SortedMatcher(), properties.evaluator().queueCapacity(), writer::submit, trade -> {
             prices.update(trade);
             trades.increment();

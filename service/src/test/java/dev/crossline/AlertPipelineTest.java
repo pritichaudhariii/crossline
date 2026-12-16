@@ -110,10 +110,9 @@ class AlertPipelineTest extends IntegrationTest {
     @Test
     void aRowLeftInTheOutboxByACrashIsPublishedAndACopyIsIgnored() throws Exception {
         long userId = jdbc.queryForObject("select id from app_user where email = ?", Long.class, user.email);
-        String payload = """
-                {"eventId":"crash-%1$d","userId":%1$d,"alertId":1,"symbol":"CRSH","direction":"ABOVE",
-                 "threshold":10,"price":10.5,"tradedAt":"2026-12-15T15:00:00+00:00"}""".formatted(userId);
-        jdbc.update("insert into outbox (event_id, payload, channels) values (?, ?::jsonb, '{}')", "crash-" + userId, payload);
+        jdbc.update("""
+                insert into outbox (event_id, user_id, alert_id, symbol, direction, threshold, price, traded_at)
+                values (?, ?, 1, 'CRSH', 'ABOVE', 100000, 105000, '2026-12-15T15:00:00Z')""", "crash-" + userId, userId);
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() ->
                 assertThat(user.get("/api/alerts/history").body()).hasSize(1));
 
