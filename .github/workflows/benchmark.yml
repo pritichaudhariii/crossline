@@ -1,0 +1,107 @@
+name: Benchmark
+
+# Replays a recorded Nasdaq trading day on GitHub-hosted runners, one runner per replay, with the
+# database on the same machine. The numbers in docs/RESULTS.md come from here.
+on:
+  workflow_dispatch:
+    inputs:
+      repeats:
+        description: Repeats of each 10x replay
+        default: "3"
+
+env:
+  TAPE_KEY: tape-S120925-v1
+
+jobs:
+  tape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      repeats: ${{ steps.r.outputs.repeats }}
+    steps:
+      - id: r
+        run: echo "repeats=$(seq -s, 1 '${{ inputs.repeats }}' | sed 's/.*/[&]/')" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      # A cache and not an artifact: artifacts can be downloaded by anyone, and the data is Nasdaq's.
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: day.tape
+          key: ${{ env.TAPE_KEY }}
+      - uses: actions/setup-java@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - name: Download the day and extract its trades
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          ./mvnw -B -ntp -q -pl tape compile
+          time scripts/get-tape.sh day.tape
+          ls -l day.tape
+
+  replay:
+    needs: tape
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        matcher: [full-scan, symbol-scan, sorted]
+        run: ${{ fromJson(needs.tape.outputs.repeats) }}
+    services: &postgres
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: bench, POSTGRES_PASSWORD: bench, POSTGRES_DB: bench }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: day.tape, key: "${{ env.TAPE_KEY }}", fail-on-cache-miss: true }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: ./mvnw -B -ntp -q -DskipTests -pl bench -am package
+      - name: Replay the session at 10x
+        run: scripts/replay.sh --tape=day.tape --matcher=${{ matrix.matcher }} --speed=10 --out=replay-${{ matrix.matcher }}-${{ matrix.run }}.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "replay-${{ matrix.matcher }}-${{ matrix.run }}", path: "replay-*.json" }
+
+  real-time:
+    needs: tape
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        matcher: [full-scan, symbol-scan, sorted]
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: day.tape, key: "${{ env.TAPE_KEY }}", fail-on-cache-miss: true }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: ./mvnw -B -ntp -q -DskipTests -pl bench -am package
+      - name: Replay the first half hour at its original speed
+        run: scripts/replay.sh --tape=day.tape --matcher=${{ matrix.matcher }} --speed=1 --to=10:00 --max-minutes=45 --out=realtime-${{ matrix.matcher }}.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "realtime-${{ matrix.matcher }}", path: "realtime-*.json" }
+
+  capacity:
+    needs: tape
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services: *postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: day.tape, key: "${{ env.TAPE_KEY }}", fail-on-cache-miss: true }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: ./mvnw -B -ntp -q -DskipTests -pl bench -am package
+      - name: Replay 10:00 to 10:30 as fast as each matcher accepts it
+        run: |
+          for matcher in full-scan symbol-scan sorted; do
+            scripts/replay.sh --tape=day.tape --matcher=$matcher --speed=0 --from=10:00 --to=10:30 --max-minutes=25 --out=capacity-$matcher.json
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: capacity, path: "capacity-*.json" }
