@@ -1,0 +1,15 @@
+target/
+node_modules/
+dist/
+.angular/
+.terraform/
+*.tfstate*
+.env
+*.tape
+*.gz
+.DS_Store
+.idea/
+.vscode/
+web/test-results/
+web/playwright-report/
+infra/local/*.zip
