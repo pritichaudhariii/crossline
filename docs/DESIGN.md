@@ -28,7 +28,7 @@ alerts to check that they agree.
    for the way down. A trade looks at the nearest level on each side. If neither is reached, it is done.
 
 The service uses the third. [RESULTS.md](RESULTS.md) shows that grouping by symbol is by far the larger step.
-Sorting about doubles the capacity again and lowers the worst case, since the busiest symbols also have the
+Sorting more than doubles the capacity again and lowers the worst case, since the busiest symbols also have the
 most alerts. On a typical trade the two are equally fast.
 
 ## One thread decides
@@ -42,9 +42,10 @@ could be the trade that crossed a threshold.
 
 ## Not losing a fired alert
 
-The evaluator hands fired alerts to a writer thread, which saves them in batches. One transaction marks the
-alert as waiting and adds an **outbox** row. A publisher sends outbox rows to SNS and then marks them as
-published. Each step can fail:
+The evaluator hands fired alerts to four writer threads, which save them in batches. An alert always goes to
+the same writer, so its changes are saved in order. One transaction marks the alert as waiting and adds an
+**outbox** row. A publisher sends outbox rows to SNS, up to 20 requests of ten alerts at the same time, and
+then marks the accepted ones as published. Each step can fail:
 
 | Crash | What happens |
 |---|---|
@@ -94,9 +95,9 @@ follows every order of the day to price each trade.
   alert twice. Growing past one machine means giving each instance its own symbols.
 - **In-app push** reaches tabs connected to this instance, for the same reason.
 - **Trades during a restart are missed.** The evaluator continues from the next trade.
-- **A burst waits for the database.** At the open, thousands of alerts can fire within a second, and the
-  last of them wait for the batches before them. At ten times the normal speed this dominates the p99 of
-  saved alerts.
+- **A burst still takes time to clear.** At the open, thousands of alerts can fire within a second, and the
+  last of them wait for the ones before. At ten times the normal speed this decides the p99 of saved and sent
+  alerts. [RESULTS.md](RESULTS.md) shows what parallel saving and sending gained.
 - **Accounts are basic.** Email addresses are not verified, there is no password reset, and the login has
   no rate limit. Add these before letting strangers in.
 - **PostgreSQL runs on the same instance** as the service, on its own volume. There are no automatic backups.
