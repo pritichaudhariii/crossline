@@ -20,7 +20,7 @@
     <module>engine</module>
     <module>tape</module>
     <module>service</module>
-
+    <module>notifier</module>
     <module>bench</module>
   </modules>
 
