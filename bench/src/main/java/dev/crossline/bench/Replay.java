@@ -9,17 +9,22 @@ import dev.crossline.engine.Trade;
 import dev.crossline.engine.Transition;
 import dev.crossline.evaluation.TransitionStore;
 import dev.crossline.evaluation.TransitionWriter;
+import dev.crossline.messaging.OutboxPublisher;
 import dev.crossline.tape.Tape;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.LockSupport;
 import org.HdrHistogram.Histogram;
+import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Plays a tape into the evaluator and writer the service runs, at a multiple of its original speed.
+ * Plays a tape into the evaluator, writer and publisher the service runs, at a multiple of its original speed.
  *
  * <p>Latency is counted from the moment a trade was due, not from when the replay got around to
  * sending it. If the evaluator falls behind, the queue fills and the replay is held up; counting from
@@ -27,12 +32,14 @@ import org.HdrHistogram.Histogram;
  */
 final class Replay {
     /** @param speed multiple of real time, or 0 to send trades as fast as they are accepted */
-    record Settings(double speed, long maxWallNanos, int queueCapacity, long warmupNanos) {}
+    record Settings(double speed, long maxWallNanos, int queueCapacity, long warmupNanos,
+                    int writers, int writeBatch, int parallelRequests, long snsNanos) {}
 
     static final class Result {
         final Histogram tradeLag = new Histogram(3);
         final Histogram toDecision = new Histogram(3);
         final Histogram toCommit = new Histogram(3);
+        final Histogram toPublish = new Histogram(3);
         long[] tradesPerMinute;
         long[] maxLagPerMinute;
         long trades;
@@ -53,6 +60,8 @@ final class Replay {
     private final Settings settings;
     private final Result result = new Result();
     private final AtomicLong saved = new AtomicLong();
+    /** When the trade behind each fired alert was due, until the alert has been published. */
+    private final Map<String, Long> unpublished = new ConcurrentHashMap<>();
     private long submitted; // evaluator thread
     private final long firstNanos;
 
@@ -69,12 +78,19 @@ final class Replay {
 
     Result run(AlertMatcher matcher, HikariDataSource database) throws InterruptedException {
         long midnight = TimeUnit.SECONDS.toNanos(day.atStartOfDay(ZoneId.of("America/New_York")).toEpochSecond());
-        TransitionWriter writer = new TransitionWriter(new TransitionStore(database), this::onSaved);
+        OutboxPublisher publisher = new OutboxPublisher(new JdbcTemplate(database), new TimedSns(settings.snsNanos(), this::onPublished),
+                JsonMapper.shared(), "topic", settings.parallelRequests(), true);
+        TransitionWriter writer = new TransitionWriter(new TransitionStore(database), (batch, savedNanos) -> {
+            onSaved(batch, savedNanos);
+            publisher.wakeUp();
+        }, settings.writers(), settings.writeBatch());
         Evaluator evaluator = new Evaluator(matcher, settings.queueCapacity(), t -> {
             submitted++;
+            if (t.kind() == Transition.Kind.FIRED && t.alertId() > 0) unpublished.put(t.eventId(), t.trade().receivedNanos());
             writer.submit(t);
         }, t -> onEvaluated(t, midnight));
         writer.start();
+        publisher.start();
         evaluator.start();
         try {
             for (int i = 0; i < alerts.size(); i++) {
@@ -87,7 +103,11 @@ final class Replay {
             evaluator.close();
             while (evaluator.isAlive()) TimeUnit.MILLISECONDS.sleep(100);
             writer.close();
+            long giveUp = System.nanoTime() + TimeUnit.MINUTES.toNanos(5);
+            while (!unpublished.isEmpty() && System.nanoTime() < giveUp) TimeUnit.MILLISECONDS.sleep(20);
+            publisher.stop();
         }
+        if (!unpublished.isEmpty()) throw new IllegalStateException(unpublished.size() + " alerts were never published");
         if (evaluator.failure() != null) throw new IllegalStateException(evaluator.failure());
         if (saved.get() != submitted) throw new IllegalStateException(submitted + " transitions but " + saved.get() + " saved");
         return result;
@@ -140,7 +160,7 @@ final class Replay {
         result.trades++;
     }
 
-    private void onSaved(List<Transition> batch, long savedNanos) {
+    private synchronized void onSaved(List<Transition> batch, long savedNanos) {
         saved.addAndGet(batch.size());
         for (Transition t : batch) {
             if (t.trade().tradedAtEpochNanos() < 0) continue;
@@ -152,6 +172,11 @@ final class Replay {
             result.toCommit.recordValue(Math.max(0, savedNanos - t.trade().receivedNanos()));
             result.firingsChecksum += mix(t.alertId() * 1_000_003 + t.firing()) ^ t.price();
         }
+    }
+
+    private synchronized void onPublished(String eventId, long answeredNanos) {
+        Long due = unpublished.remove(eventId);
+        if (due != null) result.toPublish.recordValue(Math.max(0, answeredNanos - due));
     }
 
     private static long mix(long x) {

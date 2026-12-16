@@ -29,7 +29,8 @@ public final class BenchMain {
                 "alerts", "100000", "speed", "10", "from", "09:30", "to", "16:00", "seed", "1", "max-minutes", "90",
                 "warmup-seconds", "20", "queue", "65536", "db", "jdbc:postgresql://localhost:5432/bench",
                 "db-user", "bench"));
-        options.putAll(Map.of("db-password", "bench", "matcher", "sorted", "day", "2025-12-09"));
+        options.putAll(Map.of("db-password", "bench", "matcher", "sorted", "day", "2025-12-09",
+                "writers", "4", "write-batch", "500", "parallel-requests", "20", "sns-ms", "20"));
         for (String arg : args) {
             String[] kv = arg.replaceFirst("^--", "").split("=", 2);
             if (kv.length != 2) throw new IllegalArgumentException("expected --name=value, got " + arg);
@@ -51,7 +52,9 @@ public final class BenchMain {
         };
         Replay.Settings settings = new Replay.Settings(Double.parseDouble(options.get("speed")),
                 TimeUnit.MINUTES.toNanos(Long.parseLong(options.get("max-minutes"))), Integer.parseInt(options.get("queue")),
-                TimeUnit.SECONDS.toNanos(Long.parseLong(options.get("warmup-seconds"))));
+                TimeUnit.SECONDS.toNanos(Long.parseLong(options.get("warmup-seconds"))),
+                Integer.parseInt(options.get("writers")), Integer.parseInt(options.get("write-batch")),
+                Integer.parseInt(options.get("parallel-requests")), TimeUnit.MILLISECONDS.toNanos(Long.parseLong(options.get("sns-ms"))));
 
         Replay.Result result;
         try (HikariDataSource database = BenchDatabase.open(options.get("db"), options.get("db-user"), options.get("db-password"))) {
@@ -63,7 +66,8 @@ public final class BenchMain {
         alerts.forEach(a -> perSymbol.merge(a.symbol(), 1, Integer::sum));
 
         Map<String, Object> report = new LinkedHashMap<>();
-        for (String key : List.of("matcher", "day", "from", "to", "alerts", "speed", "seed", "queue")) report.put(key, options.get(key));
+        for (String key : List.of("matcher", "day", "from", "to", "alerts", "speed", "seed", "queue",
+                "writers", "write-batch", "parallel-requests", "sns-ms")) report.put(key, options.get(key));
         report.put("completed", result.completed);
         report.put("tapeTrades", tape.size());
         report.put("tradesEvaluated", result.trades);
@@ -78,6 +82,7 @@ public final class BenchMain {
         report.put("tradeLagMs", percentiles(result.tradeLag));
         report.put("tradeToDecisionMs", percentiles(result.toDecision));
         report.put("tradeToCommitMs", percentiles(result.toCommit));
+        report.put("tradeToPublishMs", percentiles(result.toPublish));
         report.put("java", System.getProperty("java.vm.name") + " " + System.getProperty("java.version"));
         report.put("cpus", Runtime.getRuntime().availableProcessors());
         report.put("cpuModel", cpuModel());

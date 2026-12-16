@@ -1,0 +1,58 @@
+{
+  "matcher" : "sorted",
+  "day" : "2025-12-09",
+  "from" : "09:30",
+  "to" : "10:00",
+  "alerts" : "100000",
+  "speed" : "10",
+  "seed" : "1",
+  "queue" : "65536",
+  "writers" : "4",
+  "write-batch" : "500",
+  "parallel-requests" : "20",
+  "sns-ms" : "20",
+  "completed" : true,
+  "tapeTrades" : 2032116,
+  "tradesEvaluated" : 2032116,
+  "symbolsWithAlerts" : 4991,
+  "mostAlertsOnOneSymbol" : 3976,
+  "firings" : 56406,
+  "rearmed" : 41973,
+  "firingsChecksum" : "11d096b5da025fad",
+  "wallSeconds" : 180.000064022,
+  "tradesPerSecond" : 11290,
+  "busiestMinuteTrades" : 141283,
+  "tradeLagMs" : {
+    "p50" : 0.015,
+    "p90" : 0.109,
+    "p99" : 3.455,
+    "p99.9" : 8.88,
+    "max" : 10.691
+  },
+  "tradeToDecisionMs" : {
+    "p50" : 0.023,
+    "p90" : 0.582,
+    "p99" : 6.23,
+    "p99.9" : 9.65,
+    "max" : 10.6
+  },
+  "tradeToCommitMs" : {
+    "p50" : 1.915,
+    "p90" : 8.397,
+    "p99" : 50.725,
+    "p99.9" : 67.305,
+    "max" : 72.352
+  },
+  "tradeToPublishMs" : {
+    "p50" : 34.636,
+    "p90" : 505.414,
+    "p99" : 873.988,
+    "p99.9" : 901.775,
+    "max" : 907.543
+  },
+  "java" : "OpenJDK 64-Bit Server VM 21.0.13.1",
+  "cpus" : 4,
+  "cpuModel" : "AMD EPYC 7763 64-Core Processor",
+  "tradesPerMinute" : [ 141283, 97339, 77510, 73156, 72062, 78522, 76086, 65474, 69557, 68449, 97185, 63782, 54862, 62814, 60261, 77399, 66723, 65682, 59561, 54927, 56104, 60432, 52890, 63033, 60882, 53755, 52270, 54135, 45771, 50210 ],
+  "maxLagMsPerMinute" : [ 10.686, 1.654, 1.312, 1.242, 1.108, 1.246, 4.452, 1.106, 0.904, 1.248, 7.766, 1.89, 1.29, 1.662, 1.599, 0.707, 2.048, 1.108, 0.95, 0.965, 3.049, 1.659, 1.439, 1.52, 0.925, 2.768, 1.021, 1.125, 1.412, 1.026 ]
+}

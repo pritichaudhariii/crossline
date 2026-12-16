@@ -37,18 +37,23 @@ trades, 2025-12-09) at ten times its speed against 100,000 alerts to see what th
 
 ![Worst lag per minute: the full scan falls more than an hour behind, the other two stay around a few milliseconds](docs/lag.svg)
 
-| | p99, trade to alert decided | p99, trade to alert saved | Capacity, trades per second |
-|---|---:|---:|---:|
-| Full scan | 79 min, and only 30% of the day done | 79 min | 946 |
-| Grouped by symbol | 5 ms | 270 ms | 425,283 |
-| **Sorted levels (in use)** | **3.2 ms** | **171 ms** | **814,751** |
+| p99 from the trade until the alert is | Decided | Saved | Sent to SNS | Capacity, trades per second |
+|---|---:|---:|---:|---:|
+| Full scan | 80 min, and only 27% of the day done | 80 min | 80 min | 893 |
+| Grouped by symbol | 5.9 ms | 42 ms | 0.67 s | 534,145 |
+| **Sorted levels (in use)** | **5.6 ms** | **39 ms** | **0.68 s** | **1,409,029** |
 
-The full scan was too slow even for the live market. At normal speed it was 31 seconds behind within the
-first half hour, where the sorted version had a p99 of 0.8 ms to decide and 18 ms to save.
+The full scan was too slow even for the live market. At normal speed it was 6 minutes behind within the
+first half hour, where the sorted version had a p99 of 0.6 ms to decide, 6 ms to save and 51 ms to send.
+SNS is simulated in these runs and answers after 20 ms.
 
 Most of the gain comes from grouping alerts by symbol. Keeping each symbol's levels sorted in a `TreeMap`
-doubles the capacity again. The gap between deciding and saving is the database: at the open, thousands
-of alerts fire at once and are saved in batches.
+more than doubles the capacity again.
+
+After that, saving and sending were the slow part: at the open, thousands of alerts fire at once. Four
+threads now save them, each alert always on the same one, and 20 requests go to SNS at a time instead of one.
+For the opening half hour, on the same machines, that took the p99 from 113-258 ms to 49-172 ms for a
+saved alert and from 29-46 seconds to under a second for a sent one.
 
 [docs/RESULTS.md](docs/RESULTS.md) has every run, the conditions and what the numbers leave out.
 

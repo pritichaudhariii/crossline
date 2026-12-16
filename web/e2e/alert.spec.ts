@@ -15,6 +15,8 @@ test('an alert fires in the browser, lands in the history and is emailed once', 
   const email = `${randomUUID()}@example.com`;
   await page.goto('/');
   await page.getByRole('link', { name: 'Create an account' }).click();
+  // The sign-in page has an Email field too, so wait until it is gone.
+  await expect(page.getByRole('heading', { name: 'Create an account' })).toBeVisible();
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(randomUUID());
   await page.getByRole('button', { name: 'Create account' }).click();

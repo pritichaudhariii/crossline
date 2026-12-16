@@ -16,7 +16,7 @@ import javax.sql.DataSource;
  * firing. Running the same batch again changes nothing, so a write whose outcome is unknown can simply
  * be repeated.
  */
-public final class TransitionStore {
+public class TransitionStore {
 
     private static final String UPDATE_ALERTS = """
             update alert a
@@ -30,26 +30,14 @@ public final class TransitionStore {
     // Joining alert drops firings of alerts deleted in the meantime. Contact details go in only for the
     // channels the user picked.
     private static final String INSERT_OUTBOX = """
-            insert into outbox (event_id, payload, channels)
-            select t.event_id,
-                   jsonb_strip_nulls(jsonb_build_object(
-                       'eventId', t.event_id,
-                       'userId', a.user_id,
-                       'alertId', a.id,
-                       'symbol', a.symbol,
-                       'direction', a.direction,
-                       'threshold', round(a.threshold / 10000.0, 4),
-                       'price', round(t.price / 10000.0, 4),
-                       'tradedAt', timestamptz 'epoch' + t.traded_micros * interval '1 microsecond',
-                       'email', case when a.notify_email then u.email end,
-                       'phone', case when a.notify_sms then u.phone end)),
-                   array_remove(array[case when a.notify_email then 'email' end,
-                                      case when a.notify_sms and u.phone is not null then 'sms' end], null)
-              from unnest(?::text[], ?::bigint[], ?::bigint[], ?::bigint[]) with ordinality
-                       as t(event_id, alert_id, price, traded_micros, position)
+            insert into outbox (event_id, user_id, alert_id, symbol, direction, threshold, price, traded_at, email, phone)
+            select t.event_id, a.user_id, a.id, a.symbol, a.direction, a.threshold, t.price,
+                   timestamptz 'epoch' + t.traded_micros * interval '1 microsecond',
+                   case when a.notify_email then u.email end,
+                   case when a.notify_sms then u.phone end
+              from unnest(?::text[], ?::bigint[], ?::bigint[], ?::bigint[]) as t(event_id, alert_id, price, traded_micros)
               join alert a on a.id = t.alert_id
               join app_user u on u.id = a.user_id
-             order by t.position
             on conflict (event_id) do nothing
             """;
 

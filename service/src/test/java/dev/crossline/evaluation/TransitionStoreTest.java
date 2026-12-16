@@ -49,20 +49,17 @@ class TransitionStoreTest extends IntegrationTest {
         Map<String, Object> after = alert();
         store.save(batch);
         assertThat(alert()).isEqualTo(after).containsEntry("armed", false).containsEntry("firings", 2);
-        assertThat(jdbc.queryForList("select event_id from outbox where payload->>'alertId' = ? order by id", String.class,
-                Long.toString(alertId))).containsExactly(alertId + "-1", alertId + "-2");
+        assertThat(jdbc.queryForList("select event_id from outbox where alert_id = ? order by event_id", String.class, alertId)).containsExactly(alertId + "-1", alertId + "-2");
     }
 
     @Test
     void contactDetailsAreOnlyThereForTheChosenChannels() throws Exception {
         store.save(List.of(transition(Kind.FIRED, 1, 1_000_000)));
-        Map<String, Object> row = jdbc.queryForMap("""
-                select payload->>'email' as email, payload->>'phone' as phone, channels::text as channels,
-                       payload->>'price' as price, (payload->>'tradedAt')::timestamptz = '2025-12-06T05:46:40.123456Z' as exact
-                  from outbox where event_id = ?""", alertId + "-1");
+        Map<String, Object> row = jdbc.queryForMap(
+                "select email, phone, price, traded_at = '2025-12-06T05:46:40.123456Z' as exact from outbox where event_id = ?",
+                alertId + "-1");
         assertThat(row.get("email")).asString().endsWith("@example.com");
-        assertThat(row).containsEntry("phone", null).containsEntry("channels", "{email}")
-                .containsEntry("price", "100.0000").containsEntry("exact", true);
+        assertThat(row).containsEntry("phone", null).containsEntry("price", 1_000_000L).containsEntry("exact", true);
     }
 
     @Test

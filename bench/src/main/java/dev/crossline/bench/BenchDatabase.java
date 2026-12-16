@@ -18,7 +18,7 @@ final class BenchDatabase {
         config.setJdbcUrl(url);
         config.setUsername(user);
         config.setPassword(password);
-        config.setMaximumPoolSize(4);
+        config.setMaximumPoolSize(10); // as in the service
         return new HikariDataSource(config);
     }
 

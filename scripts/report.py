@@ -40,15 +40,16 @@ def spread(runs, *keys):
 
 
 def latency_table(runs):
-    rows = ["| Matcher | Trades evaluated | Decided, p50 | Decided, p99 | Saved, p50 | Saved, p99 | Furthest behind |",
-            "|---|---:|---:|---:|---:|---:|---:|"]
+    rows = ["| Matcher | Trades evaluated | Decided, p50 | Decided, p99 | Saved, p50 | Saved, p99 | Sent, p99 | Furthest behind |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for key, name in MATCHERS:
         r = runs[key]
         share = median(x["tradesEvaluated"] / x["tapeTrades"] for x in r)
         done = "all" if all(x["completed"] for x in r) else f"{share:.0%}, then stopped"
         rows.append("| " + " | ".join([
             name, done, spread(r, "tradeToDecisionMs", "p50"), spread(r, "tradeToDecisionMs", "p99"),
-            spread(r, "tradeToCommitMs", "p50"), spread(r, "tradeToCommitMs", "p99"), spread(r, "tradeLagMs", "max")]) + " |")
+            spread(r, "tradeToCommitMs", "p50"), spread(r, "tradeToCommitMs", "p99"),
+            spread(r, "tradeToPublishMs", "p99"), spread(r, "tradeLagMs", "max")]) + " |")
     return "\n".join(rows)
 
 
@@ -61,12 +62,39 @@ def capacity_table(runs):
     return "\n".join(rows)
 
 
+TUNING = [("old", "One writer, message built in the database, one request at a time"),
+          ("w1-b500-p1", "Cheaper rows"),
+          ("w2-b500-p20", "Cheaper rows, 2 writers, 20 requests at a time"),
+          ("w4-b500-p20", "**Cheaper rows, 4 writers, 20 requests at a time (in use)**"),
+          ("w8-b500-p20", "Cheaper rows, 8 writers, 20 requests at a time"),
+          ("w4-b100-p20", "As in use, batches of up to 100"),
+          ("w4-b5000-p20", "As in use, batches of up to 5,000")]
+
+
+def tuning_table():
+    machines = [1, 2, 3]
+    rows = ["| p99 on machine 1 / 2 / 3 | Decided | Saved | Sent |", "|---|---:|---:|---:|"]
+    for key, name in TUNING:
+        runs = [json.loads((ROOT / "results" / f"tuning-{key}-{m}.json").read_text()) for m in machines]
+        cell = lambda field: " / ".join(ms(r[field]["p99"]) for r in runs) if field in runs[0] else "not measured"
+        rows.append(f"| {name} | {cell('tradeToDecisionMs')} | {cell('tradeToCommitMs')} | {cell('tradeToPublishMs')} |")
+    return "\n".join(rows)
+
+
 def check_same_firings(*groups):
     """Every run that reached the end of the same tape must have fired exactly the same alerts."""
     for runs in groups:
         finished = [r for rs in runs.values() for r in rs if r["completed"]]
         if len({(r["firingsChecksum"], r["firings"]) for r in finished}) > 1:
             raise SystemExit("finished runs disagree about which alerts fired")
+
+
+def cpu_count():
+    """The number of CPUs, which has to be the same in every published run for them to be comparable."""
+    counts = {json.loads(path.read_text())["cpus"] for path in (ROOT / "results").glob("*.json")}
+    if len(counts) != 1:
+        raise SystemExit(f"runs come from machines with different numbers of CPUs: {sorted(counts)}")
+    return counts.pop()
 
 
 def chart(runs):
@@ -129,9 +157,9 @@ One recorded Nasdaq session, {best['day']} from 09:30 to 16:00: {best['tapeTrade
 
 - **Decided** is the time from when a trade was due to the matcher firing the alert.
 - **Saved** ends when the fired alert is committed in PostgreSQL. After that a crash cannot lose it.
-- Both cover fired alerts only. **Furthest behind** is the worst lag of any trade.
-
-Publishing to SNS is not included: the runs do not touch AWS.
+- **Sent** ends when SNS has accepted the alert. SNS is simulated here and always answers after 20 ms, so this
+  shows how the publisher copes with a burst and not how fast AWS is. Delivery to the user comes on top.
+- These cover fired alerts only. **Furthest behind** is the worst lag of any trade.
 
 ## The whole session at 10x
 
@@ -150,15 +178,32 @@ through, and would be worse if it had been left to finish.
 The opening is the busiest stretch for alerts: {opening['tapeTrades']:,} trades and {opening['firings']:,} firings. One run each.
 The alerts are placed using this half hour alone, so they are not the same ones as above.
 
+The tape averages {opening['tradesPerSecond']:,} trades per second here, close to what the full scan can do. How far it falls
+behind at this speed therefore depends a lot on the processor the run happens to get.
+
 ## Capacity
 
 Trades from 10:00 to 10:30, sent as fast as the matcher takes them. One run each.
 
 {capacity_table(capacity)}
 
+## Saving and sending faster
+
+In the first version a burst of alerts waited for one thread that saved them, and then for one thread that sent
+them to SNS, ten per request, one request after another. The first half hour at 10x, all settings one after
+the other on the same machine, on three machines:
+
+{tuning_table()}
+
+Sending was by far the larger problem, and no measurement covered it until this comparison. For saving, the
+work is in the rows and not in the commits, so larger batches do not help. The cost is a few milliseconds
+on the decision, because more threads now share the same CPUs. Machine 2 saved more
+slowly with every setting, most likely because of its disk. "Cheaper rows" is
+[this migration](../service/src/main/resources/db/migration/V2__cheaper_firings.sql).
+
 ## Conditions
 
-GitHub-hosted runners with 4 virtual CPUs, PostgreSQL 17 on the same machine, Java 21 with a 4 GB heap.
+GitHub-hosted runners with {cpu_count()} virtual CPUs, PostgreSQL 17 on the same machine, Java 21 with a 4 GB heap.
 Runners do not all have the same processor; these runs saw:
 {'; '.join(cpus)}.
 Compare rows by their order of magnitude and not by a few percent.
