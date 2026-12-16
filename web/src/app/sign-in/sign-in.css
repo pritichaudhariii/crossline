@@ -1,0 +1,70 @@
+main {
+  min-height: 100dvh;
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 22rem);
+  align-items: center;
+  gap: 3rem;
+}
+
+h1 {
+  font-size: 2.6rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+
+.intro p {
+  margin: 0.3rem 0 1.5rem;
+  font-size: 1.15rem;
+  color: var(--muted);
+  max-width: 26rem;
+}
+
+svg {
+  width: 100%;
+  fill: none;
+}
+
+.level {
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+
+.price {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+circle {
+  fill: var(--line);
+}
+
+form {
+  display: grid;
+  gap: 0.9rem;
+  padding: 1.5rem;
+}
+
+form p {
+  margin: 0;
+}
+
+a {
+  color: var(--line);
+}
+
+@media (max-width: 720px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 1.5rem;
+  }
+
+  svg {
+    display: none;
+  }
+}

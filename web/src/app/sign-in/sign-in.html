@@ -1,0 +1,41 @@
+<main>
+  <div class="intro">
+    <h1>Crossline</h1>
+    <p>Set a price. Hear about it once, when the market gets there.</p>
+    <svg viewBox="0 0 400 120" aria-hidden="true">
+      <path class="level" d="M0 46H400" />
+      <path
+        class="price"
+        d="M0 98l36-12 28 8 40-26 30 10 34-22 30 12 42-44 38 16 36-24 40 10 46-18"
+      />
+      <circle cx="219" cy="46" r="6" />
+    </svg>
+  </div>
+
+  <form class="panel" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+    <h2>{{ register() ? 'Create an account' : 'Sign in' }}</h2>
+    <label>
+      Email
+      <input type="email" formControlName="email" autocomplete="email" />
+    </label>
+    <label>
+      {{ register() ? 'Password, at least 10 characters' : 'Password' }}
+      <input
+        type="password"
+        formControlName="password"
+        [attr.autocomplete]="register() ? 'new-password' : 'current-password'"
+      />
+    </label>
+    @if (error(); as message) {
+      <p class="error" role="alert">{{ message }}</p>
+    }
+    <button class="primary" type="submit" [disabled]="busy()">
+      {{ register() ? 'Create account' : 'Sign in' }}
+    </button>
+    @if (register()) {
+      <p class="muted">Already have an account? <a routerLink="/login">Sign in</a></p>
+    } @else {
+      <p class="muted">New here? <a routerLink="/register">Create an account</a></p>
+    }
+  </form>
+</main>

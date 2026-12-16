@@ -1,0 +1,132 @@
+@import '@fontsource-variable/archivo';
+
+:root {
+  color-scheme: light dark;
+  --ground: light-dark(#eef1f0, #10161a);
+  --panel: light-dark(#ffffff, #182026);
+  --ink: light-dark(#15202b, #e6ecef);
+  --muted: light-dark(#566470, #94a3ad);
+  --rule: light-dark(#d5dcdb, #2a353d);
+  --line: light-dark(#1f3fbf, #8ea6ff);
+  --line-soft: light-dark(#e3e8fa, #232e52);
+  --up: light-dark(#0b7357, #4fc9a4);
+  --down: light-dark(#b93a17, #ff8f6b);
+  --wait: light-dark(#8a6100, #e0b04a);
+  --radius: 6px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font:
+    15px/1.45 'Archivo Variable',
+    system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 1.05rem;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel);
+  padding: 0.4rem 0.75rem;
+}
+
+button:hover:not(:disabled) {
+  border-color: var(--line);
+}
+
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+button.primary {
+  background: var(--line);
+  border-color: var(--line);
+  color: light-dark(#fff, #10161a);
+  font-weight: 600;
+}
+
+button.plain {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+  padding: 0.25rem 0.45rem;
+}
+
+button.plain:hover {
+  color: var(--ink);
+}
+
+input:not([type='checkbox'], [type='radio']) {
+  width: 100%;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--ground);
+  padding: 0.45rem 0.6rem;
+}
+
+:focus-visible {
+  outline: 2px solid var(--line);
+  outline-offset: 2px;
+}
+
+label {
+  display: block;
+  font-size: 0.87rem;
+  color: var(--muted);
+}
+
+label > input:not([type='checkbox'], [type='radio']) {
+  margin-top: 0.2rem;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.error {
+  margin: 0;
+  color: var(--down);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

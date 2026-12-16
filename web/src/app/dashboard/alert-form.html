@@ -1,0 +1,42 @@
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <h2>New alert</h2>
+  <label>
+    Symbol
+    <input class="symbol" formControlName="symbol" autocomplete="off" spellcheck="false" />
+  </label>
+  <p class="muted last">
+    @if (lastPrice(); as price) {
+      Last trade {{ price | currency }}
+    } @else {
+      &nbsp;
+    }
+  </p>
+
+  <fieldset>
+    <legend class="visually-hidden">Tell me when the price</legend>
+    <label><input type="radio" formControlName="kind" value="ABOVE" /><span>Rises to</span></label>
+    <label><input type="radio" formControlName="kind" value="BELOW" /><span>Falls to</span></label>
+    <label><input type="radio" formControlName="kind" value="MOVE" /><span>Moves by %</span></label>
+  </fieldset>
+
+  <label>
+    {{ form.controls.kind.value === 'MOVE' ? 'Percent from the last trade' : 'Price in dollars' }}
+    <input type="number" step="any" formControlName="value" />
+  </label>
+
+  <div class="channels">
+    <label class="check"><input type="checkbox" formControlName="notifyEmail" /> Email me</label>
+    <label class="check"><input type="checkbox" formControlName="notifySms" /> Text me</label>
+  </div>
+  @if (form.controls.notifySms.value) {
+    <label>
+      Phone number
+      <input type="tel" formControlName="phone" autocomplete="tel" placeholder="+14155550100" />
+    </label>
+  }
+
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+  <button class="primary" type="submit" [disabled]="busy()">Set alert</button>
+</form>

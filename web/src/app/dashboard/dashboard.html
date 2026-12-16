@@ -1,0 +1,151 @@
+<header>
+  <h1>Crossline</h1>
+  <span class="status" [class.on]="live.connected()" role="status">
+    {{ live.connected() ? 'Live' : 'Connecting' }}
+  </span>
+  <button class="plain" type="button" (click)="session.end()">Sign out</button>
+</header>
+
+<div class="announcement" aria-live="assertive">
+  @if (announcement(); as fired) {
+    <div class="banner">
+      <strong>{{ fired.symbol }}</strong>
+      {{ fired.direction === 'ABOVE' ? 'rose to' : 'fell to' }} {{ fired.price | currency }}, past
+      your alert at {{ fired.threshold | currency }}
+      <button class="plain" type="button" (click)="announcement.set(null)">Dismiss</button>
+    </div>
+  }
+</div>
+
+<main>
+  <section class="panel watch" aria-labelledby="watch-title">
+    <h2 id="watch-title" class="visually-hidden">Watchlists</h2>
+    @if (watchlists(); as lists) {
+      <div class="tabs">
+        @for (list of lists; track list.id) {
+          <button
+            type="button"
+            [attr.aria-pressed]="list.id === selected()?.id"
+            (click)="select(list.id)"
+          >
+            {{ list.name }}
+          </button>
+        }
+        <form (submit)="$event.preventDefault(); createList()">
+          <input
+            [formControl]="newList"
+            maxlength="40"
+            placeholder="New watchlist"
+            aria-label="Name of the new watchlist"
+          />
+          <button type="submit">Create</button>
+        </form>
+      </div>
+
+      @if (error(); as message) {
+        <p class="error notice" role="alert">{{ message }}</p>
+      }
+
+      @if (selected(); as list) {
+        <ul class="symbols">
+          @for (symbol of list.symbols; track symbol) {
+            <li>
+              <strong>{{ symbol }}</strong>
+              @if (live.quotes()[symbol]; as quote) {
+                <span class="price">{{ quote.price | currency }}</span>
+                <app-price-rail [price]="quote.price" [alerts]="alertsOn(symbol)" />
+              } @else {
+                <span class="price muted">No trade yet</span>
+                <span></span>
+              }
+              <span class="actions">
+                <button type="button" (click)="picked.set({ symbol })">
+                  Set alert<span class="visually-hidden"> on {{ symbol }}</span>
+                </button>
+                <button class="plain" type="button" (click)="removeSymbol(list, symbol)">
+                  Remove<span class="visually-hidden"> {{ symbol }}</span>
+                </button>
+              </span>
+            </li>
+          } @empty {
+            <li class="empty muted">Add a symbol to see its price here.</li>
+          }
+        </ul>
+        <div class="foot">
+          <form (submit)="$event.preventDefault(); addSymbol(list)">
+            <input
+              class="ticker"
+              [formControl]="newSymbol"
+              placeholder="AAPL"
+              aria-label="Symbol to add"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="submit">Add symbol</button>
+          </form>
+          <button class="plain" type="button" (click)="deleteList(list)">Delete watchlist</button>
+        </div>
+      } @else {
+        <p class="empty muted">Name your first watchlist above, then add the symbols you follow.</p>
+      }
+    } @else if (error()) {
+      <p class="error notice" role="alert">{{ error() }}</p>
+    }
+  </section>
+
+  <section class="panel form">
+    <app-alert-form [picked]="picked()" (created)="onCreated($event)" />
+  </section>
+
+  <section class="panel alerts" aria-labelledby="alerts-title">
+    <h2 id="alerts-title">Alerts</h2>
+    <ul>
+      @for (alert of alerts(); track alert.id) {
+        <li>
+          <span>
+            <strong>{{ alert.symbol }}</strong>
+            {{ alert.direction === 'ABOVE' ? 'rises to' : 'falls to' }}
+            {{ alert.price | currency }}
+            @if (alert.percentMove; as move) {
+              <span class="muted">({{ move > 0 ? '+' : '' }}{{ move }}%)</span>
+            }
+          </span>
+          @if (alert.armed) {
+            <span class="state armed">Armed</span>
+          } @else {
+            <span class="state waiting">
+              Waits for {{ alert.rearmPrice | currency: 'USD' : 'symbol' : '1.2-2' }}
+            </span>
+          }
+          <button class="plain" type="button" (click)="deleteAlert(alert)">
+            Delete<span class="visually-hidden"> alert on {{ alert.symbol }}</span>
+          </button>
+        </li>
+      } @empty {
+        <li class="muted">No alerts yet.</li>
+      }
+    </ul>
+  </section>
+
+  <section class="panel fired" aria-labelledby="fired-title">
+    <h2 id="fired-title">Fired</h2>
+    <ol>
+      @for (firing of history(); track firing.eventId) {
+        <li>
+          <span>
+            <strong>{{ firing.symbol }}</strong>
+            <span [class]="firing.direction === 'ABOVE' ? 'up' : 'down'">
+              {{ firing.direction === 'ABOVE' ? 'rose to' : 'fell to' }}
+              {{ firing.price | currency }}
+            </span>
+          </span>
+          <time class="muted" [attr.datetime]="firing.tradedAt">
+            {{ firing.tradedAt | date: 'MMM d, h:mm:ss a' }}
+          </time>
+        </li>
+      } @empty {
+        <li class="muted">Alerts show up here when they fire.</li>
+      }
+    </ol>
+  </section>
+</main>
