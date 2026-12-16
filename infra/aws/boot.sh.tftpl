@@ -1,0 +1,70 @@
+#!/bin/bash
+# Runs once, when the instance is created.
+set -euo pipefail
+
+dnf install -y docker
+curl -fsSL -o /usr/libexec/docker/cli-plugins/docker-compose --create-dirs \
+  https://github.com/docker/compose/releases/download/v2.39.4/docker-compose-linux-aarch64
+chmod +x /usr/libexec/docker/cli-plugins/docker-compose
+systemctl enable --now docker
+
+# The database volume is attached after the instance starts. Format it only if it is blank.
+volume="${volume_id}"
+device="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_$${volume/-/}"
+until [ -e "$device" ]; do sleep 2; done
+blkid "$device" || mkfs.xfs "$device"
+mkdir -p /data
+echo "$device /data xfs defaults,nofail 0 2" >> /etc/fstab
+mount /data
+mkdir -p /data/postgres /data/caddy /opt/crossline
+
+secret() {
+  aws ssm get-parameters --region "${region}" --with-decryption \
+    --names "/crossline/$1" --query 'Parameters[0].Value' --output text
+}
+umask 077
+cat > /opt/crossline/.env <<EOF
+DB_PASSWORD=$(secret db-password)
+CROSSLINE_JWT_SECRET=$(secret jwt-secret)
+ALPACA_KEY_ID=$(secret alpaca-key-id)
+ALPACA_SECRET_KEY=$(secret alpaca-secret-key)
+EOF
+
+cat > /opt/crossline/compose.yml <<'EOF'
+x-logging: &logging
+  driver: awslogs
+  options: { awslogs-region: "${region}", awslogs-group: "${log_group}", tag: "{{.Name}}" }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: always
+    environment: { POSTGRES_USER: crossline, POSTGRES_DB: crossline, POSTGRES_PASSWORD: "$${DB_PASSWORD}" }
+    volumes: ["/data/postgres:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "crossline"], interval: 5s, retries: 20 }
+    logging: *logging
+  app:
+    image: ${image}
+    restart: always
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      CROSSLINE_DB_URL: jdbc:postgresql://postgres:5432/crossline
+      CROSSLINE_DB_PASSWORD: "$${DB_PASSWORD}"
+      CROSSLINE_JWT_SECRET: "$${CROSSLINE_JWT_SECRET}"
+      CROSSLINE_FEED: alpaca
+      ALPACA_KEY_ID: "$${ALPACA_KEY_ID}"
+      ALPACA_SECRET_KEY: "$${ALPACA_SECRET_KEY}"
+      CROSSLINE_TOPIC_ARN: ${topic_arn}
+      AWS_REGION: ${region}
+    logging: *logging
+  caddy:
+    image: caddy:2-alpine
+    restart: always
+    command: caddy reverse-proxy --from ${domain} --to app:8080
+    ports: ["80:80", "443:443"]
+    volumes: ["/data/caddy:/data"]
+    logging: *logging
+EOF
+
+cd /opt/crossline
+docker compose up -d

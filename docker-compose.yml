@@ -1,0 +1,47 @@
+# The whole system on one machine: docker compose up --build, then http://localhost:8080
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: crossline, POSTGRES_PASSWORD: crossline, POSTGRES_DB: crossline }
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "crossline"], interval: 2s, retries: 30 }
+
+  localstack:
+    image: localstack/localstack:4.14.0
+    environment:
+      SERVICES: sns,sqs,lambda,dynamodb,ses,iam,logs,cloudwatch,sts
+      LAMBDA_DOCKER_NETWORK: crossline_default
+      # Run the function on this machine's own architecture: it is Java, and emulation is very slow.
+      LAMBDA_IGNORE_ARCHITECTURE: 1
+      LAMBDA_RUNTIME_ENVIRONMENT_TIMEOUT: 60
+    ports: ["127.0.0.1:4566:4566"]
+    # LocalStack runs the Lambda in a container of its own.
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+
+  infra:
+    build: { context: ., target: local-infra }
+    command: ["-var=endpoint=http://localstack:4566"]
+    # Outlives the container, so a rebuilt one updates the resources instead of creating them twice.
+    # If LocalStack has been emptied in the meantime, Terraform notices and creates them again.
+    volumes: ["terraform-state:/state"]
+    depends_on: { localstack: { condition: service_healthy } }
+
+  app:
+    build: { context: ., target: app }
+    depends_on:
+      postgres: { condition: service_healthy }
+      infra: { condition: service_completed_successfully }
+    environment:
+      CROSSLINE_DB_URL: jdbc:postgresql://postgres:5432/crossline
+      CROSSLINE_JWT_SECRET: ${CROSSLINE_JWT_SECRET:-local-development-only-local-development-only}
+      CROSSLINE_AWS_ENDPOINT: http://localstack:4566
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      CROSSLINE_FEED: ${CROSSLINE_FEED:-simulated}
+      ALPACA_KEY_ID: ${ALPACA_KEY_ID:-}
+      ALPACA_SECRET_KEY: ${ALPACA_SECRET_KEY:-}
+    ports: ["127.0.0.1:8080:8080"]
+
+volumes:
+  terraform-state:
+
+name: crossline

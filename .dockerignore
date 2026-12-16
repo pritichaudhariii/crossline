@@ -1,0 +1,9 @@
+.git
+**/target
+**/node_modules
+web/dist
+web/.angular
+**/.terraform
+**/*.tfstate*
+results
+docs
