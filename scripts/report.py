@@ -148,6 +148,7 @@ through, and would be worse if it had been left to finish.
 {latency_table(realtime)}
 
 The opening is the busiest stretch for alerts: {opening['tapeTrades']:,} trades and {opening['firings']:,} firings. One run each.
+The alerts are placed using this half hour alone, so they are not the same ones as above.
 
 ## Capacity
 
@@ -158,7 +159,8 @@ Trades from 10:00 to 10:30, sent as fast as the matcher takes them. One run each
 ## Conditions
 
 GitHub-hosted runners with 4 virtual CPUs, PostgreSQL 17 on the same machine, Java 21 with a 4 GB heap.
-Runners do not all have the same processor; these runs saw {' and '.join(cpus)}.
+Runners do not all have the same processor; these runs saw:
+{'; '.join(cpus)}.
 Compare rows by their order of magnitude and not by a few percent.
 
 Runs that finished the same tape fired exactly the same alerts, {best['firings']:,} over the whole session. The

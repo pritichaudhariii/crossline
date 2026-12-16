@@ -27,8 +27,9 @@ alerts to check that they agree.
    afterwards. Those prices sit in two `TreeMap`s per symbol, one for prices reached on the way up and one
    for the way down. A trade looks at the nearest level on each side. If neither is reached, it is done.
 
-The service uses the third. [RESULTS.md](RESULTS.md) shows that grouping by symbol is the larger step and
-that sorting mostly helps the symbols with many alerts.
+The service uses the third. [RESULTS.md](RESULTS.md) shows that grouping by symbol is by far the larger step.
+Sorting about doubles the capacity again and lowers the worst case, since the busiest symbols also have the
+most alerts. On a typical trade the two are equally fast.
 
 ## One thread decides
 
