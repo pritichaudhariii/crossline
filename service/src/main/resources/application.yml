@@ -1,0 +1,50 @@
+spring:
+  application.name: crossline
+  datasource:
+    url: ${CROSSLINE_DB_URL:jdbc:postgresql://localhost:5432/crossline}
+    username: ${CROSSLINE_DB_USER:crossline}
+    password: ${CROSSLINE_DB_PASSWORD:crossline}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+  threads.virtual.enabled: true
+  mvc.problemdetails.enabled: true
+  # An omitted notifyEmail or notifySms means false.
+  jackson.deserialization.fail-on-null-for-primitives: false
+
+server:
+  shutdown: graceful
+  forward-headers-strategy: framework
+
+management:
+  endpoints.web.exposure.include: health,prometheus
+  endpoint.health.probes.enabled: true
+  metrics.distribution.percentiles-histogram.crossline: true
+
+crossline:
+  # Signs the login tokens. Required, at least 32 bytes; there is no default on purpose.
+  jwt-secret: ${CROSSLINE_JWT_SECRET}
+  token-lifetime: 12h
+  feed:
+    # simulated: a random walk, no account needed. alpaca: live IEX trades, needs a free API key.
+    mode: ${CROSSLINE_FEED:simulated}
+    alpaca:
+      url: ${ALPACA_URL:wss://stream.data.alpaca.markets/v2/iex}
+      key-id: ${ALPACA_KEY_ID:}
+      secret-key: ${ALPACA_SECRET_KEY:}
+      # The free plan allows 30 symbols on the trade channel.
+      max-symbols: ${ALPACA_MAX_SYMBOLS:30}
+    simulated:
+      trades-per-second: 200
+      volatility: 0.0004
+  evaluator:
+    queue-capacity: 65536
+  messaging:
+    # Off: fired alerts stay in the outbox until messaging is switched on.
+    enabled: ${CROSSLINE_MESSAGING:true}
+    region: ${AWS_REGION:us-east-1}
+    # Only set for LocalStack. On EC2 the SDK finds the real endpoints and the instance role.
+    endpoint: ${CROSSLINE_AWS_ENDPOINT:}
+    topic-arn: ${CROSSLINE_TOPIC_ARN:arn:aws:sns:us-east-1:000000000000:crossline-alerts}
+    push-queue: ${CROSSLINE_PUSH_QUEUE:crossline-push}
+    history-queue: ${CROSSLINE_HISTORY_QUEUE:crossline-history}
